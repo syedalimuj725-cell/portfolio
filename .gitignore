@@ -1,0 +1,9 @@
+# Private briefs and source files: never published
+BRIEF-v2.md
+BRIEF-v3.md
+assets/garage/raw/
+assets/garage/tire-cap-cone-*.svg
+portfolio-raw/
+.env
+.env.*
+.DS_Store

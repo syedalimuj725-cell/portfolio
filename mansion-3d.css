@@ -1,0 +1,335 @@
+/* ==========================================================================
+   Portfolio Mansion 3D v2 — WebGL2 Stage, Accessible Button Overlay & HUD
+   Shown ONLY when html[data-mansion="3d"]. Zero inline styles required.
+   ========================================================================== */
+
+.mansion-3d {
+  display: none;
+}
+
+html[data-mansion="3d"] .mansion-3d {
+  display: block;
+}
+
+.mansion-3d {
+  --m3d-hud-bg: rgba(14, 19, 17, 0.8);
+  --m3d-hud-ink: #f4ece0;
+  --m3d-hud-line: rgba(244, 236, 224, 0.24);
+  --m3d-brass: #d9a86c;
+  --m3d-spot-bg: rgba(14, 19, 17, 0.78);
+  --m3d-spot-hover: rgba(26, 34, 30, 0.92);
+}
+
+:root[data-theme="light"] .mansion-3d,
+:root[data-palette="pier-dusk"]:not([data-theme="dark"]) .mansion-3d,
+:root[data-palette="teal-sky"]:not([data-theme="dark"]) .mansion-3d {
+  --m3d-hud-bg: rgba(250, 247, 242, 0.88);
+  --m3d-hud-ink: #1e1a16;
+  --m3d-hud-line: rgba(30, 26, 22, 0.22);
+  --m3d-brass: #8b5a2b;
+  --m3d-spot-bg: rgba(250, 247, 242, 0.86);
+  --m3d-spot-hover: rgba(255, 253, 249, 0.96);
+}
+
+/* ---- Stage & WebGL Canvas ----------------------------------------------- */
+.m3d-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100svh - var(--m3d-header-h, 60px));
+  min-height: 360px;
+  max-height: 980px;
+  overflow: hidden;
+  background: var(--bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  border-bottom: 1px solid var(--line);
+}
+
+.m3d-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.m3d-stage.is-hover-frame {
+  cursor: pointer;
+}
+
+.m3d-canvas-host {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transition: opacity 230ms var(--m-ease);
+}
+
+.m3d-stage.is-walking .m3d-canvas-host {
+  opacity: 0;
+}
+
+.m3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Live-sized imperceptible host for #cortex-canvas while sampled onto Living Room mantle */
+.m3d-cortex-feeder {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 512px;
+  height: 320px;
+  opacity: 0.001;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: -1;
+}
+
+.m3d-cortex-feeder .cortex-stage.m3d-is-feeding {
+  margin: 0;
+  width: 512px;
+  height: 320px;
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.m3d-cortex-feeder .cortex-stage.m3d-is-feeding .cortex-canvas {
+  display: block;
+  width: 512px;
+  height: 320px;
+}
+
+/* ---- Projected Accessible DOM Overlay (Doorways & Room Plaque) ---------- */
+.m3d-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.m3d-spot {
+  --spot-x: 50%;
+  --spot-y: 50%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(calc(var(--spot-x) - 50%), calc(var(--spot-y) - 50%));
+  pointer-events: auto;
+  appearance: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 108px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--m3d-hud-line);
+  background: var(--m3d-spot-bg);
+  color: var(--m3d-hud-ink);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: background-color 180ms var(--m-ease), border-color 180ms var(--m-ease), opacity 180ms var(--m-ease);
+}
+
+.m3d-spot-plaque {
+  border-color: var(--m3d-brass);
+}
+
+/* Gallery-wall frame button: completely invisible at rest (nothing over the photo);
+   on hover/focus shows a thin outline along the frame edge + caption below */
+.m3d-spot-frame {
+  width: var(--spot-w, 64px);
+  height: var(--spot-h, 64px);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 3px;
+  border: 2px solid transparent;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.m3d-spot.m3d-spot-frame:hover,
+.m3d-spot.m3d-spot-frame:focus-visible {
+  background: transparent;
+  border-color: var(--m3d-brass);
+  box-shadow: 0 0 0 1px rgba(217, 168, 108, 0.45);
+}
+
+.m3d-frame-caption {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%) translateY(4px);
+  width: max-content;
+  max-width: min(260px, 68vw);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--m3d-brass);
+  background: var(--m3d-hud-bg);
+  color: var(--m3d-hud-ink);
+  font: 400 0.78rem/1.35 var(--font-sans);
+  text-align: center;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: opacity 160ms var(--m-ease), transform 160ms var(--m-ease);
+}
+
+.m3d-spot-frame:hover .m3d-frame-caption,
+.m3d-spot-frame:focus-visible .m3d-frame-caption {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.m3d-spot-group .m3d-frame-caption {
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.m3d-spot-group:hover .m3d-frame-caption,
+.m3d-spot-group:focus-visible .m3d-frame-caption {
+  transform: translateX(-50%) translateY(0);
+}
+
+.m3d-spot:not(.m3d-spot-frame):hover {
+  background: var(--m3d-spot-hover);
+  border-color: var(--m3d-brass);
+}
+
+.m3d-spot:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.m3d-spot.is-offscreen {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m3d-spot-kicker {
+  font: 500 0.62rem/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--m3d-brass);
+}
+
+.m3d-spot-label {
+  font: 500 0.88rem/1.15 var(--font-display);
+  white-space: nowrap;
+}
+
+/* ---- Minimal Bottom HUD Bar (44px+ touch targets) ----------------------- */
+.m3d-hud {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.m3d-hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.m3d-hud-room {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--m3d-hud-line);
+  background: var(--m3d-hud-bg);
+  color: var(--m3d-hud-ink);
+  font: 500 0.92rem/1 var(--font-display);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.m3d-hud-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--m3d-hud-line);
+  background: var(--m3d-hud-bg);
+  color: var(--m3d-hud-ink);
+  font: 500 0.92rem/1 var(--font-sans);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: border-color 180ms var(--m-ease), transform 180ms var(--m-ease);
+}
+
+.m3d-hud-room[hidden],
+.m3d-hud-btn[hidden] {
+  display: none;
+}
+
+.m3d-hud-btn-accent {
+  border-color: var(--m3d-brass);
+  font-family: var(--font-display);
+}
+
+.m3d-hud-btn:hover {
+  border-color: var(--m3d-brass);
+  transform: translateY(-1px);
+}
+
+.m3d-hud-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- Reduced Motion & Narrow Phones (375px iOS Safari) ------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .m3d-canvas-host,
+  .m3d-spot,
+  .m3d-hud-btn {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .m3d-stage {
+    height: calc(100svh - var(--m3d-header-h, 150px));
+    min-height: 320px;
+  }
+  .m3d-hud {
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .m3d-spot {
+    min-width: 96px;
+    padding: 8px 12px;
+  }
+}
