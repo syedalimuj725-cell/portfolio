@@ -59,8 +59,7 @@ void main() {
   float r = dot(d, d) * 4.0;
   if (r > 1.0) discard;
   float a = vC.a * (1.0 - r) * (1.0 - r);
-  gl_FragColor = vec4(vC.rgb * 1.35, 1.0);
-  #include <tonemapping_fragment>
+  gl_FragColor = vec4(vC.rgb * 1.25, 1.0);
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb * a, a * uCover);
 }`;
@@ -94,7 +93,7 @@ export function makeCortexHologram({ base, center, scale, highTier }) {
   const group = new THREE.Group();
   const uniforms = {
     uTime: { value: 0 }, uPx: { value: 800 }, uScale: { value: scale },
-    uLive: { value: 1 }, uCover: { value: 0.55 }, uGain: { value: highTier ? 1 : 0.4 },
+    uLive: { value: 1 }, uCover: { value: 0.55 }, uGain: { value: 1 },
   };
 
   const lib = window.PortfolioCortex;
@@ -133,6 +132,9 @@ export function makeCortexHologram({ base, center, scale, highTier }) {
     brain.onBeforeRender = (renderer, scene, camera) => {
       renderer.getCurrentViewport(vp);
       uniforms.uPx.value = vp.w * 0.5 * camera.projectionMatrix.elements[5];
+      // Small on screen, the points pile up and wash out; large, they thin out. Keep the glow even.
+      const size = uniforms.uPx.value * scale / camera.position.distanceTo(brain.position);
+      uniforms.uGain.value = THREE.MathUtils.clamp(size / 75, 0.4, 1) * (highTier ? 1 : 1.5);
     };
     group.add(brain);
   }
