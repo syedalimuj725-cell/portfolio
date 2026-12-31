@@ -1,6 +1,6 @@
 /* ==========================================================================
    Working Garage Furnishings ("garage")
-   - 55" wall-mounted TV playing assets/garage/bmw-build.mp4 (VideoTexture,
+   - 55" wall-mounted TV playing assets/garage/bmw-build-2.mp4 (VideoTexture,
      poster fallback, muted/playsInline/loop, paused on tab hide / panel / 2D,
      poster-only under prefers-reduced-motion) replacing the old poster print.
    - Tall crimson roller cabinet toolbox with caster wheels & one open drawer,
@@ -23,7 +23,7 @@ import {
 import { createLampCone } from "./effects.js";
 import { BMW_BODY_COLOR } from "./car-loader.js";
 
-const VIDEO_SRC = "assets/garage/bmw-build.mp4";
+const VIDEO_SRC = "assets/garage/bmw-build-2.mp4";
 const POSTER_SRC = "assets/garage/bmw-build-poster.webp";
 
 function makePegboardTex(lowTier) {

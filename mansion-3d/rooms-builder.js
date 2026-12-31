@@ -1910,7 +1910,7 @@ export function buildRoomScene({
       carLightMats.forEach(({ mat, lightE, darkE }) => { mat.emissiveIntensity = currentIsDark ? darkE : lightE; });
     });
 
-    // Wall 75" TV playing bmw-build.mp4, red roller cabinet toolbox, workbench, larger pegboard, shelves, wheels & swapped parts
+    // Wall 75" TV playing bmw-build-2.mp4, red roller cabinet toolbox, workbench, larger pegboard, shelves, wheels & swapped parts
     garageCtrl = buildGarageFurnishings({
       group,
       batcher,
