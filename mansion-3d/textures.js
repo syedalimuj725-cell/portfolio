@@ -389,26 +389,51 @@ export class TextureLibrary {
         });
         break;
 
+      case "doorwood":
+        // Warm satin mid-dark walnut / mahogany with fine straight vertical grain (zero watery ripple, readable in light & dark)
+        quad = generateQuad(s, a, 0.36, repX, repY, (u, v, o) => {
+          const streak = tileFbm(u, v, 28, 3, 3, 577);
+          const fine = tileFbm(u, v, 64, 6, 2, 587);
+          const pore = tileValueNoise(u, v, 48, 8, 593);
+          const g = clamp01(0.32 + streak * 0.42 + fine * 0.16 + pore * 0.10);
+          o.r = lerp(0.38, 0.56, g);
+          o.g = lerp(0.24, 0.37, g);
+          o.b = lerp(0.15, 0.24, g);
+          o.h = 0.45 + (g - 0.5) * 0.35;
+          o.rough = lerp(0.42, 0.56, 1 - g * 0.35);
+          o.mR = 0.25;
+          o.mG = g;
+          o.mB = g;
+        });
+        break;
+
       case "concrete":
-        quad = generateQuad(s, a, 0.85, repX, repY, (u, v, o) => {
-          const n = tileSimplex(u, v, 4.0, 4.0, false);
-          const micro = tileFbm(u, v, 18, 18, 2, 719);
-          const boardSeam = Math.min((v * 5) % 1, 1 - ((v * 5) % 1)) < 0.015 ? 0.72 : 1.0;
-          const wear = tileSimplex(u, v, 2.2, 2.2, true);
-          const h = (n * 0.68 + micro * 0.32) * boardSeam;
-          o.r = lerp(0.50, 0.68, h);
-          o.g = lerp(0.49, 0.66, h);
-          o.b = lerp(0.46, 0.62, h);
+        // Clean troweled poured-concrete garage slab with subtle traffic wear & crisp wide control joints (zero blurry planks)
+        quad = generateQuad(s, a, 0.42, repX, repY, (u, v, o) => {
+          const trowel = tileSimplex(u, v, 2.2, 2.2, false);
+          const mid = tileFbm(u, v, 6, 6, 3, 719);
+          const agg = tileFbm(u, v, 28, 28, 2, 727);
+          const wear = smooth01(0.48, 0.84, tileSimplex(u, v, 1.8, 1.8, true));
+          // Subtle narrow poured-slab expansion joint once per tile (clean square slab, not planks)
+          const jointX = Math.min(u, 1 - u) < 0.006 ? 0.78 : 1.0;
+          const jointY = Math.min(v, 1 - v) < 0.006 ? 0.78 : 1.0;
+          const joint = Math.min(jointX, jointY);
+          const h = (trowel * 0.48 + mid * 0.34 + agg * 0.18) * joint;
+          const shade = lerp(0.58, 0.71, h) * lerp(1.0, 0.91, wear * 0.55);
+          o.r = shade * 1.00;
+          o.g = shade * 0.99;
+          o.b = shade * 0.96;
           o.h = h;
-          o.rough = lerp(0.36, 0.80, wear * 0.6 + (1 - h) * 0.4);
-          o.mR = smooth01(0.5, 0.85, wear);
-          o.mG = n;
-          o.mB = boardSeam;
+          o.rough = lerp(0.56, 0.86, (1 - wear * 0.45) * 0.65 + (1 - agg) * 0.35);
+          o.mR = wear;
+          o.mG = trowel;
+          o.mB = joint;
         });
         break;
 
       case "brick":
-        quad = generateQuad(s, a, 2.0, repX, repY, (u, v, o) => {
+        // Muted sun-warmed Mediterranean terracotta tile/brick with soft warm lime mortar
+        quad = generateQuad(s, a, 1.4, repX, repY, (u, v, o) => {
           const rows = 10;
           const cols = 5;
           const gy = v * rows;
@@ -417,26 +442,50 @@ export class TextureLibrary {
           const gx = u * cols + (row % 2 ? 0.5 : 0);
           const col = Math.floor(gx);
           const fx = gx - col;
-          const inBrick = fy > 0.1 && fy < 0.92 && fx > 0.04 && fx < 0.96 ? 1 : 0;
+          const inBrick = fy > 0.09 && fy < 0.92 && fx > 0.04 && fx < 0.96 ? 1 : 0;
           const tone = hash2(col, row, 809);
           const grain = tileFbm(u, v, 12, 12, 3, 821);
           const damp = tileSimplex(u, v, 2.5, 2.5, false);
           if (inBrick) {
-            o.r = lerp(0.42, 0.60, tone * 0.6 + grain * 0.4);
-            o.g = lerp(0.19, 0.29, tone * 0.5 + grain * 0.5);
-            o.b = lerp(0.14, 0.21, grain);
+            o.r = lerp(0.56, 0.67, tone * 0.6 + grain * 0.4);
+            o.g = lerp(0.43, 0.52, tone * 0.5 + grain * 0.5);
+            o.b = lerp(0.35, 0.43, grain);
             o.h = 0.58 + grain * 0.42;
-            o.rough = lerp(0.56, 0.86, damp);
+            o.rough = lerp(0.66, 0.88, damp);
           } else {
-            o.r = 0.46 * (0.88 + grain * 0.24);
-            o.g = 0.43 * (0.88 + grain * 0.24);
-            o.b = 0.39 * (0.88 + grain * 0.24);
-            o.h = 0.14 + grain * 0.1;
+            o.r = 0.72 * (0.92 + grain * 0.14);
+            o.g = 0.68 * (0.92 + grain * 0.14);
+            o.b = 0.62 * (0.92 + grain * 0.14);
+            o.h = 0.18 + grain * 0.1;
             o.rough = 0.95;
           }
           o.mR = damp;
           o.mG = inBrick;
           o.mB = inBrick;
+        });
+        break;
+
+      case "grass":
+        // Natural sun-dappled mown lawn (muted California olive-sage & warm straw — zero mustard yellow, low-contrast non-tiling)
+        quad = generateQuad(s, a, 0.45, repX, repY, (u, v, o) => {
+          const broad = tileSimplex(u, v, 2.0, 2.0, false);
+          const mid = tileFbm(u, v, 7, 7, 3, 881);
+          const fine = tileFbm(u, v, 20, 20, 2, 887);
+          const dry = smooth01(0.28, 0.78, broad * 0.65 + mid * 0.35);
+          const lawnR = lerp(0.38, 0.50, fine * 0.5 + mid * 0.5);
+          const lawnG = lerp(0.45, 0.56, fine * 0.5 + mid * 0.5);
+          const lawnB = lerp(0.28, 0.36, fine * 0.5 + mid * 0.5);
+          const warmR = lerp(0.54, 0.64, mid);
+          const warmG = lerp(0.52, 0.61, mid);
+          const warmB = lerp(0.37, 0.44, mid);
+          o.r = lerp(lawnR, warmR, dry * 0.42);
+          o.g = lerp(lawnG, warmG, dry * 0.42);
+          o.b = lerp(lawnB, warmB, dry * 0.42);
+          o.h = mid * 0.6 + fine * 0.4;
+          o.rough = lerp(0.90, 0.98, mid);
+          o.mR = dry;
+          o.mG = mid;
+          o.mB = fine;
         });
         break;
 
@@ -533,6 +582,7 @@ export class TextureLibrary {
         break;
     }
 
+    quad.map.name = name;                                                    // scans.js looks surfaces up by this name
     this.cache.set(key, quad);
     return quad;
   }

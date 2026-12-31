@@ -1,0 +1,9 @@
+Credits
+
+Garage car model: "2006 BMW 330i" by tonielpro520
+https://sketchfab.com/3d-models/2006-bmw-330i-e0b76d9753fc4f458248c96c79021fdb
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changes: simplified, recoloured, front canards added.
+
+Surface textures: Poly Haven, https://polyhaven.com
+Licence: CC0 (public domain)

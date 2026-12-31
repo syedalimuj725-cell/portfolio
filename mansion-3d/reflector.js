@@ -70,5 +70,17 @@ export function createFloorReflector(width, depth, options = {}) {
   reflector.renderOrder = 2;
   reflector.userData.noAO = true;
   reflector.userData.isReflector = true;
+
+  // Standing still, the mirror image hardly changes: redraw it every 8th frame only
+  const draw = reflector.onBeforeRender;
+  const last = new THREE.Matrix4();
+  let still = 8;
+  reflector.onBeforeRender = function (renderer, scene, camera) {
+    still = last.equals(camera.matrixWorld) ? still + 1 : 8;
+    if (still < 8) return;
+    still = 0;
+    last.copy(camera.matrixWorld);
+    draw.call(this, renderer, scene, camera);
+  };
   return reflector;
 }

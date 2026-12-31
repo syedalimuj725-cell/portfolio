@@ -8,8 +8,7 @@
   var root = document.documentElement;
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var has3d = !!(window.Mansion3D || window.MANSION_3D);
-  var ARROWS = { ArrowUp: "n", ArrowDown: "s", ArrowRight: "e", ArrowLeft: "w" };
-  var DOORS = [["n", "↑"], ["w", "←"], ["e", "→"], ["s", "↓"]];
+  var ARROWS = { n: "↑", w: "←", e: "→", s: "↓" };
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -48,8 +47,11 @@
   var slot = el("div", "mansion-slot");
   panel.appendChild(bar);
   panel.appendChild(doors);
-  panel.appendChild(walls);
-  panel.appendChild(slot);
+  // One layout for every room: pictures top left, the information beside them.
+  var spread = el("div", "mansion-spread");
+  spread.appendChild(walls);
+  spread.appendChild(slot);
+  panel.appendChild(spread);
 
   house.appendChild(map);
   house.appendChild(panel);
@@ -68,10 +70,9 @@
 
   var cells = {};
   M.rooms.forEach(function (r) {
-    var b = el("button", "mansion-cell at-x" + r.x + " at-y" + r.y, r.name);
+    var b = el("button", "mansion-cell", r.name);
     b.type = "button";
     b.dataset.room = r.id;
-    b.tabIndex = -1;
     b.addEventListener("click", function () { fire("mansion:goto", { room: r.id }); });
     plan.appendChild(b);
     cells[r.id] = b;
@@ -89,12 +90,11 @@
     r.content.forEach(function (id) { if (nodes[id]) slot.appendChild(nodes[id]); });
 
     doors.textContent = "";
-    DOORS.forEach(function (d) {
-      var nb = M.neighbour(r.id, d[0]);
-      if (!nb) return;
-      var b = el("button", "mansion-door door-" + d[0]);
+    r.doors.forEach(function (d) {
+      var nb = M.room(d.to);
+      var b = el("button", "mansion-door");
       b.type = "button";
-      b.appendChild(el("span", "mansion-door-arrow", d[1])).setAttribute("aria-hidden", "true");
+      b.appendChild(el("span", "mansion-door-arrow", ARROWS[d.dir])).setAttribute("aria-hidden", "true");
       b.appendChild(el("span", "", nb.name));
       b.addEventListener("click", function () { fire("mansion:goto", { room: nb.id }); });
       doors.appendChild(b);
@@ -104,14 +104,32 @@
     // The gallery's film section already shows every frame, so skip its wall prints.
     var prints = r.content.indexOf("film") === -1 ? r.walls : [];
     walls.hidden = !prints.length;
+    spread.classList.toggle("has-both", !!(prints.length && slot.firstChild));
     prints.forEach(function (p) {
       var img = el("img", /\/portrait\//.test(p.src) ? "is-portrait" : "");
       img.src = p.thumb || p.src;
+      img.dataset.src = p.src;
       img.alt = p.alt;
       img.loading = "lazy";
       img.decoding = "async";
       walls.appendChild(img);
     });
+  }
+
+  // Pictures travel from where they hung in 3D to their place in the panel.
+  // from: [{ src, left, top, width, height }] in viewport pixels; pictures without one just fade up.
+  function flyIn(from) {
+    if (reduced || !walls.animate) return;
+    Array.prototype.forEach.call(walls.children, function (img, i) {
+      var a = (from || []).filter(function (f) { return img.dataset.src === f.src; })[0];
+      var b = img.getBoundingClientRect();
+      var start = a && b.width && b.height
+        ? { transformOrigin: "0 0", transform: "translate(" + (a.left - b.left) + "px," + (a.top - b.top) + "px) scale(" + a.width / b.width + "," + a.height / b.height + ")" }
+        : { opacity: 0, transform: "translateY(16px)" };
+      var end = a ? { transformOrigin: "0 0", transform: "none" } : { opacity: 1, transform: "none" };
+      img.animate([start, end], { duration: 620, delay: i * 35, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
+    });
+    slot.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 220, easing: "ease-out", fill: "backwards" });
   }
 
   function show(id, focus) {
@@ -121,7 +139,6 @@
     shownId = r.id;
     Object.keys(cells).forEach(function (k) {
       var on = k === r.id;
-      cells[k].tabIndex = on ? 0 : -1;
       if (on) cells[k].setAttribute("aria-current", "location");
       else cells[k].removeAttribute("aria-current");
     });
@@ -202,7 +219,11 @@
   document.addEventListener("mansion:open", function (e) {
     var id = e.detail && e.detail.room;
     if (id && id !== M.current) show(id, false);
-    if (mode === "3d") setOpen(true);
+    if (mode === "3d") {
+      setOpen(true);
+      panel.scrollTop = 0;
+      flyIn(e.detail && e.detail.from);
+    }
   });
   close.addEventListener("click", function () { setOpen(false); });
   document.addEventListener("keydown", function (e) {
@@ -219,24 +240,13 @@
     else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
   });
 
-  // Arrow keys walk the plan while focus is on it (in 3D the arrows look around instead).
-  map.addEventListener("keydown", function (e) {
-    var dir = ARROWS[e.key];
-    if (!dir || mode !== "2d" || e.altKey || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    var nb = M.neighbour(M.current, dir);
-    if (!nb) return;
-    fire("mansion:goto", { room: nb.id, focus: false });
-    cells[nb.id].focus();
-  });
-
   // ---- In-page links go to the room that holds their target ---------------
-  var linkRoom = { projects: "office", top: "foyer", main: null };
+  var linkRoom = { projects: "office", top: "foyer", main: null, "room-workshop": "office", "room-newsroom": "office" };
   function roomFor(hash) {
-    var m = /^#room-(.+)$/.exec(hash);
-    if (m) return M.room(m[1]) ? m[1] : null;
     var id = hash.slice(1);
     if (id in linkRoom) return linkRoom[id];
+    var m = /^room-(.+)$/.exec(id);
+    if (m) return M.room(m[1]) ? m[1] : null;
     var target = id && document.getElementById(id);
     if (!target) return null;
     var hit = M.rooms.filter(function (r) {

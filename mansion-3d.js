@@ -39,8 +39,19 @@
   let pendingRoom = null;
   let pendingOpen = null;
 
+  let resolveReady = null;
+  const readyPromise = new Promise((res) => { resolveReady = res; });
+  function markReady() {
+    if (resolveReady) {
+      const fn = resolveReady;
+      resolveReady = null;
+      fn();
+    }
+  }
+
   function fallback2D() {
     desiredMode = "2d";
+    markReady();
     delete window.Mansion3D;
     document.dispatchEvent(new CustomEvent("mansion:mode", { detail: { mode: "2d" } }));
     const toggle = document.getElementById("mansion-toggle");
@@ -53,7 +64,7 @@
 
     loading = import(engineUrl)
       .then((mod) => {
-        engine = mod.createMansionEngine({ mount, M });
+        engine = mod.createMansionEngine({ mount, M, onFirstFrame: markReady });
         if (window.Mansion3D) {
           window.Mansion3D.stats = engine.stats;
         }
@@ -85,15 +96,17 @@
       ensureEngine().then((eng) => {
         if (eng && desiredMode === "3d") eng.setMode("3d");
       });
-    } else if (engine) {
-      engine.setMode("2d");
+    } else {
+      markReady();
+      if (engine) engine.setMode("2d");
     }
   });
 
   document.addEventListener("mansion:goto", (e) => {
     const id = e && e.detail && e.detail.room;
     if (!id) return;
-    if (engine) engine.goToRoom(id);
+    const viaDoor = Boolean(e && e.detail && e.detail.viaDoor);
+    if (engine) engine.goToRoom(id, viaDoor);
     else pendingRoom = id;
   });
 
@@ -108,8 +121,8 @@
     if (engine) engine.handleClose();
   });
 
-  // Expose readiness synchronously for mansion-map.js (which loads after this script)
-  window.Mansion3D = { ready: true };
+  // Expose readiness promise synchronously for mansion-map.js & main.js intro handoff
+  window.Mansion3D = { ready: readyPromise };
 
   if (desiredMode === "3d") {
     ensureEngine();

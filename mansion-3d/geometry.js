@@ -4,7 +4,6 @@
    - LatheGeometry turned legs, sculpted lamp bases, balusters, wheels
    - Extruded crown moldings, baseboards, door casings, wainscot, mullions, arches
    - Subdivided tufted soft cushions & gravity-folded draped curtains
-   - Sculpted collector coupe silhouette (Ben Rose Auto Pavilion)
    - StaticBatcher merges static meshes per (material, shadow flags) to keep
      draw calls low while pushing high geometric fidelity.
    ========================================================================== */
@@ -12,8 +11,8 @@ import * as THREE from "../vendor/three/build/three.module.js";
 
 export function getLOD(highTier) {
   return highTier
-    ? { bevel: 3, curve: 10, lathe: 26, cushion: 8, drapeX: 16, drapeY: 12, arch: 18 }
-    : { bevel: 1, curve: 4, lathe: 12, cushion: 4, drapeX: 6, drapeY: 5, arch: 8 };
+    ? { bevel: 3, curve: 14, lathe: 36, cushion: 10, drapeX: 20, drapeY: 14, arch: 24 }
+    : { bevel: 1, curve: 5, lathe: 14, cushion: 5, drapeX: 8, drapeY: 6, arch: 10 };
 }
 
 // Re-project clean box UVs onto any geometry so procedural PBR textures never stretch on bevels/extrusions
@@ -273,57 +272,76 @@ export function makeSconceBracket(highTier = true) {
   return mergeGeometriesList([plate, arm, cup]);
 }
 
-// Soft subdivided upholstered cushion with rounded pillow crown, edge piping & optional tufting dimples
-export function makeSoftCushion(w, h, d, highTier = true, { tufted = false, tuftsX = 3, tuftsZ = 1 } = {}) {
-  const lod = getLOD(highTier);
-  const segX = lod.cushion * 2;
-  const segY = Math.max(3, Math.floor(lod.cushion * 0.75));
-  const segZ = lod.cushion;
-  const geo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
+// Watertight smooth-manifold upholstered cushion (built from a SphereGeometry mapped to a soft pillow
+// superellipsoid -> ZERO hard box-edge seams, ZERO crumpled-rock facets, soft sit-sag & smooth tufts!)
+export function makeSoftCushion(w, h, d, highTier = true, { tufted = false, tuftsX = 3, tuftsZ = 1, sag = 0.0 } = {}) {
+  const segU = highTier ? 38 : 16;
+  const segV = highTier ? 24 : 10;
+  const geo = new THREE.SphereGeometry(1, segU, segV);
   const pos = geo.attributes.position;
 
   const hw = w * 0.5;
   const hh = h * 0.5;
   const hd = d * 0.5;
+  const sPow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
   for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
+    const sx = pos.getX(i);
+    const sy = pos.getY(i);
+    const sz = pos.getZ(i);
 
-    const nx = x / hw; // -1..1
-    const ny = y / hh;
-    const nz = z / hd;
+    // Smooth pillow profile: softly squared planform (p=0.58) with plump rounded cheeks & crown (p=0.72)
+    let nx = sPow(sx, 0.58);
+    let ny = sPow(sy, 0.72);
+    let nz = sPow(sz, 0.58);
 
-    // Soft pillow rounding (superellipsoid pull-in at corners & edges)
-    const edgeDist = Math.hypot(nx, nz);
-    const crown = Math.max(0, 1 - (nx * nx * 0.55 + nz * nz * 0.55));
-    const roundPull = 1 - 0.14 * Math.pow(Math.min(1.4, edgeDist), 2.4) * Math.abs(ny);
+    // Optional soft natural sit-sag across the top center
+    let yOff = 0;
+    if (sag > 0 && ny > 0.1) {
+      const centerW = Math.max(0, 1 - (nx * nx * 0.8 + nz * nz * 0.8));
+      yOff -= centerW * sag * ny;
+    }
 
-    // Subtle organic fabric crease wave
-    const wrinkle = Math.sin(nx * 5.2 + nz * 3.1) * 0.006 + Math.cos(nz * 6.4 - nx * 2.5) * 0.004;
-
-    // Optional upholstery button tufting on top face
+    // Smooth wide upholstery button tufts + gentle soft radial creases (never noisy or rocky!)
     let dimple = 0;
-    if (tufted && ny > 0.35) {
+    if (tufted && ny > 0.25) {
       for (let tx = 0; tx < tuftsX; tx++) {
-        const cx = tuftsX === 1 ? 0 : -0.58 + (tx / (tuftsX - 1)) * 1.16;
+        const cx = tuftsX === 1 ? 0 : -0.52 + (tx / (tuftsX - 1)) * 1.04;
         for (let tz = 0; tz < tuftsZ; tz++) {
-          const cz = tuftsZ === 1 ? 0 : -0.45 + (tz / (tuftsZ - 1)) * 0.9;
-          const dist = Math.hypot((nx - cx) * (w / Math.max(d, 0.5)), nz - cz);
-          dimple += Math.exp(-dist * dist * 16.0) * 0.032;
+          const cz = tuftsZ === 1 ? 0 : -0.40 + (tz / (tuftsZ - 1)) * 0.80;
+          const dx = (nx - cx) * (w / Math.max(d, 0.42));
+          const dz = nz - cz;
+          const dist2 = dx * dx + dz * dz;
+          dimple += Math.exp(-dist2 * 8.5) * 0.022;
+          // Very subtle wide radial leather pull crease between buttons
+          const ang = Math.atan2(dz, dx);
+          dimple += Math.exp(-dist2 * 3.5) * Math.pow(Math.abs(Math.sin(ang * 2)), 2) * 0.0035;
         }
       }
     }
 
-    x *= roundPull;
-    z *= roundPull;
-    y = y * (0.86 + 0.24 * crown) + (ny > 0 ? wrinkle - dimple : -wrinkle * 0.5);
-
+    const x = nx * hw;
+    const z = nz * hd;
+    const y = ny * hh + yOff - (ny > 0 ? dimple * Math.min(1, ny * 1.4) : 0);
     pos.setXYZ(i, x, y, z);
   }
   geo.computeVertexNormals();
-  return geo;
+  return applyBoxUVs(geo, 1.35);
+}
+
+// Continuous closed perimeter piping cord (TubeGeometry) wrapping a cushion's outer equator seam
+export function makeCushionPipingGeo(w, d, radius = 0.008, highTier = true) {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const pts = [];
+  const steps = highTier ? 36 : 16;
+  const sPow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    pts.push(new THREE.Vector3(sPow(Math.cos(a), 0.58) * hw, 0, sPow(Math.sin(a), 0.58) * hd));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  return new THREE.TubeGeometry(curve, steps, radius, highTier ? 8 : 5, true);
 }
 
 // Soft-fold gravity-draped window curtain with pinched header pleats and gentle floor-length flare
@@ -376,60 +394,6 @@ export function makeArchHead(winW, thickness, depth, highTier = true) {
   return applyBoxUVs(geo, 1.0);
 }
 
-// Sculpted collector coupe body for Ben Rose Auto Pavilion (curved extruded side profile + bevels)
-export function makeSculptedCoupeBody(highTier = true) {
-  const lod = getLOD(highTier);
-  // Side profile in XY (length along X from -1.85 rear to +1.85 front, height Y above axle)
-  const s = new THREE.Shape();
-  s.moveTo(-1.82, 0.16);
-  s.lineTo(1.82, 0.16);
-  s.quadraticCurveTo(1.90, 0.24, 1.84, 0.44); // front splitter & nose
-  s.quadraticCurveTo(1.42, 0.56, 0.88, 0.60); // sculpted hood
-  s.quadraticCurveTo(0.45, 0.94, 0.02, 1.02); // windshield & roofline
-  s.quadraticCurveTo(-0.56, 1.02, -1.08, 0.64); // fastback rear glass
-  s.quadraticCurveTo(-1.58, 0.62, -1.86, 0.54); // rear decklid & spoiler lip
-  s.quadraticCurveTo(-1.90, 0.34, -1.82, 0.16);
-  s.closePath();
-
-  const width = 1.46;
-  const geo = new THREE.ExtrudeGeometry(s, {
-    depth: width,
-    bevelEnabled: true,
-    bevelSegments: lod.bevel,
-    bevelSize: 0.09,
-    bevelThickness: 0.11,
-    curveSegments: lod.curve,
-  });
-  geo.translate(0, 0, -width * 0.5);
-  // Align car length along Z axis
-  geo.rotateY(Math.PI / 2);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Turned alloy wheel + tire profile (LatheGeometry rotated onto axle)
-export function makeSculptedWheel(highTier = true) {
-  const lod = getLOD(highTier);
-  const pts = [
-    [0.001, -0.095],
-    [0.18, -0.095],
-    [0.24, -0.095],
-    [0.285, -0.082],
-    [0.295, -0.04],
-    [0.295, 0.04],
-    [0.285, 0.082],
-    [0.24, 0.095],
-    [0.19, 0.092],
-    [0.18, 0.055], // recessed rim dish
-    [0.05, 0.065],
-    [0.001, 0.072],
-  ].map(([r, y]) => new THREE.Vector2(r, y));
-  const geo = new THREE.LatheGeometry(pts, lod.lathe);
-  geo.rotateZ(Math.PI / 2);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 // Merge an array of BufferGeometries into one single BufferGeometry and dispose sources
 export function mergeGeometriesList(geos) {
   if (!geos.length) return new THREE.BufferGeometry();
@@ -479,6 +443,89 @@ export function mergeGeometriesList(geos) {
   if (colOut) merged.setAttribute("color", new THREE.Float32BufferAttribute(colOut, 3));
   merged.computeBoundingSphere();
   return merged;
+}
+
+// True 3D brass perimeter outline parented to any 3D object (frame, curled poster, door, TV, Cortex, pinboard).
+// Uses perspective-correct 3D geometry with camera-distance-compensated ~2 px apparent stroke thickness.
+export function createObjectOutlineRim(w, h, { color = 0xd9a86c, zOffset = 0.008, curled = false, highTier = true } = {}) {
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+
+  const group = new THREE.Group();
+  group.position.z = zOffset;
+  group.userData.noAO = true;
+
+  if (curled) {
+    // Follow the exact natural bow + bottom-corner curl of makeCurledPosterGeo
+    const segs = highTier ? 10 : 5;
+    const baseT = 0.012;
+    const curlZ = (x, y) => {
+      const nx = x / Math.max(0.01, w * 0.5);
+      const vBot = 0.5 - y / Math.max(0.01, h);
+      const bow = Math.sin(Math.max(0, Math.min(1, vBot)) * Math.PI) * 0.008;
+      const cornerCurl = Math.pow(Math.max(0, vBot - 0.55) / 0.45, 2.0) * (0.010 + 0.016 * nx * nx);
+      return bow + cornerCurl;
+    };
+    const makeBentStrip = (isHoriz, sign) => {
+      const geo = isHoriz
+        ? new THREE.PlaneGeometry(w + baseT * 2, baseT, segs, 1)
+        : new THREE.PlaneGeometry(baseT, h + baseT * 2, 1, segs);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i) + (isHoriz ? 0 : sign * (w * 0.5 + baseT * 0.5));
+        const py = pos.getY(i) + (isHoriz ? sign * (h * 0.5 + baseT * 0.5) : 0);
+        pos.setXYZ(i, px, py, curlZ(px, py));
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.userData.noAO = true;
+      return m;
+    };
+    group.add(makeBentStrip(true, 1), makeBentStrip(true, -1), makeBentStrip(false, -1), makeBentStrip(false, 1));
+    return {
+      group,
+      mat,
+      setThickness() {},
+    };
+  }
+
+  // Flat 4-bar hollow rim; each bar scales cleanly outward to maintain ~2 px apparent screen width at any distance
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(1, h), mat);
+  const right = new THREE.Mesh(new THREE.PlaneGeometry(1, h), mat);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), mat);
+  const bottom = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), mat);
+  [left, right, top, bottom].forEach((m) => { m.userData.noAO = true; group.add(m); });
+
+  const setThickness = (t) => {
+    const k = Math.max(0.007, Math.min(0.065, t));
+    left.scale.set(k, 1 + (k * 2) / Math.max(0.05, h), 1);
+    left.position.set(-w * 0.5 - k * 0.5, 0, 0);
+    right.scale.set(k, 1 + (k * 2) / Math.max(0.05, h), 1);
+    right.position.set(w * 0.5 + k * 0.5, 0, 0);
+    top.scale.set(1 + (k * 2) / Math.max(0.05, w), k, 1);
+    top.position.set(0, h * 0.5 + k * 0.5, 0);
+    bottom.scale.set(1 + (k * 2) / Math.max(0.05, w), k, 1);
+    bottom.position.set(0, -h * 0.5 - k * 0.5, 0);
+  };
+  setThickness(0.016);
+
+  return { group, mat, setThickness };
+}
+
+// Compute world-space stroke width matching ~pxTarget CSS pixels at worldPos from camera
+const _outlineTmp = new THREE.Vector3();
+export function worldThicknessForPixels(camera, stageHeightPx, worldObj, pxTarget = 2.2) {
+  if (!camera || !stageHeightPx || !worldObj) return 0.016;
+  worldObj.getWorldPosition(_outlineTmp);
+  const dist = Math.max(0.6, camera.position.distanceTo(_outlineTmp));
+  const vFovRad = ((camera.fov || 58) * Math.PI) / 180;
+  return ((2 * dist * Math.tan(vFovRad * 0.5)) / Math.max(240, stageHeightPx)) * pxTarget;
 }
 
 // StaticBatcher: groups static architectural parts by (material, castShadow, receiveShadow)

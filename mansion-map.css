@@ -20,22 +20,33 @@
 
 .mansion-plan {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
+  grid-template-columns: 1fr 0.8fr 1fr;
+  grid-template-rows: 1.4fr repeat(6, 1fr) 1.4fr;
+  grid-template-areas:
+    "garden garden garden"
+    "gallery hall observatory"
+    "gallery hall observatory"
+    "living hall observatory"
+    "living hall garage"
+    "office hall garage"
+    "office hall garage"
+    "outside outside outside";
   gap: 4px;
   padding: 4px;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   background: var(--line-strong);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.6);
 }
 
-.at-x0 { grid-column: 1; }
-.at-x1 { grid-column: 2; }
-.at-x2 { grid-column: 3; }
-.at-y0 { grid-row: 1; }
-.at-y1 { grid-row: 2; }
-.at-y2 { grid-row: 3; }
+.mansion-cell[data-room="outside"] { grid-area: outside; }
+.mansion-cell[data-room="foyer"] { grid-area: hall; }
+.mansion-cell[data-room="office"] { grid-area: office; }
+.mansion-cell[data-room="living"] { grid-area: living; }
+.mansion-cell[data-room="gallery"] { grid-area: gallery; }
+.mansion-cell[data-room="garage"] { grid-area: garage; }
+.mansion-cell[data-room="observatory"] { grid-area: observatory; }
+.mansion-cell[data-room="garden"] { grid-area: garden; }
 
 .mansion-cell {
   appearance: none;
@@ -123,6 +134,51 @@
 }
 
 .mansion-walls img.is-portrait { aspect-ratio: 4 / 5; }
+
+/* ---- Spread: pictures top left, information beside them ---------------- */
+.mansion-room { container-type: inline-size; }
+
+@container (min-width: 560px) {
+  .mansion-spread.has-both {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(24px, 4cqi, 56px);
+    align-items: start;
+  }
+  .mansion-spread.has-both .mansion-walls { position: sticky; top: 16px; margin-bottom: 0; }
+  html:not([data-mansion="3d"]) .mansion-spread.has-both .mansion-walls { top: 84px; }
+}
+
+@container (min-width: 680px) {
+  /* Projects follow the same shape: the picture on the left, the facts on the right. */
+  .mansion-slot .case:has(> .case-visual, > .cortex-stage) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(24px, 4cqi, 48px);
+  }
+  .mansion-slot .case > .case-visual,
+  .mansion-slot .case > .cortex-stage { grid-column: 1; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
+  .mansion-slot .case > .case-head { grid-column: 2; }
+  .mansion-slot .case > .case-grid { grid-column: 2; grid-template-columns: minmax(0, 1fr); }
+}
+
+/* With information beside it, the wall is a tight cluster led by the first picture. */
+.mansion-spread.has-both .mansion-walls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mansion-spread.has-both .mansion-walls img:first-child { grid-column: span 2; grid-row: span 2; }
+
+/* The foyer's name block reads as a bio next to the portraits, not as a full-screen hero. */
+.mansion-slot .hero { min-height: 0; background: none; color: var(--ink); }
+.mansion-slot .hero-media,
+.mansion-slot .hero-frame-tag,
+.mansion-slot .portrait-frame { display: none; }
+.mansion-slot .hero-inner { padding: 0 0 28px; transform: none; }
+.mansion-slot .hero h1 { color: var(--ink); font-size: clamp(2.6rem, 9cqi, 5rem); }
+.mansion-slot .hero-lead,
+.mansion-slot .hero-link { color: var(--ink); }
+.mansion-slot .about-inner { grid-template-columns: minmax(0, 1fr); }
+.mansion-slot .wrap { width: 100%; }
+.mansion-slot > .section { padding-top: 0; }
 
 /* Sections keep their own spacing; trim the outer edges inside the panel. */
 .mansion-slot > .section,

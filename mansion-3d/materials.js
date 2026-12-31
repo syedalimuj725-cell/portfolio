@@ -248,3 +248,73 @@ export function createArchitecturalPBR(texLib, name, repX, repY, extra = {}) {
     side: extra.side || THREE.FrontSide,
   });
 }
+
+// 7) Procedural Garage Showroom PMREM Environment (car paint, glass & rims ONLY; zero external HDRI)
+export function createCarEnvMap(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x636c77);
+
+  const geos = [];
+  const mats = [];
+
+  // Balanced garage studio environment: shoulders & bonnet show a crisp dark-grey metallic sheen
+  // while lower doors stay rich dark graphite (never black, never silver washout)
+  const domeGeo = new THREE.SphereGeometry(14, 24, 14);
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vDir;
+      void main() {
+        vec3 floorCol = vec3(0.24, 0.26, 0.28);
+        vec3 wallCol  = vec3(0.50, 0.53, 0.57);
+        vec3 ceilCol  = vec3(0.66, 0.70, 0.75);
+        vec3 col = mix(floorCol, wallCol, smoothstep(-0.24, 0.08, vDir.y));
+        col = mix(col, ceilCol, smoothstep(0.10, 0.72, vDir.y));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  envScene.add(new THREE.Mesh(domeGeo, domeMat));
+  geos.push(domeGeo);
+  mats.push(domeMat);
+
+  function addPanel(w, h, colorHex, px, py, pz, rx, ry) {
+    const g = new THREE.PlaneGeometry(w, h);
+    const m = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.position.set(px, py, pz);
+    mesh.rotation.set(rx, ry, 0);
+    envScene.add(mesh);
+    geos.push(g);
+    mats.push(m);
+  }
+
+  // Crisp overhead shop light strips giving clean graphite shoulder highlights
+  addPanel(0.95, 9.5, 0xeef3f8, -2.5, 5.5, 0, Math.PI / 2, 0);
+  addPanel(0.95, 9.5, 0xeef3f8,  2.5, 5.5, 0, Math.PI / 2, 0);
+  // Balanced garage wall & window bounce cards
+  addPanel(9.0, 3.6, 0xa8bfd4,  7.4, 1.4, 0, 0, -Math.PI / 2);
+  addPanel(9.0, 3.6, 0xa6a29a, -7.4, 1.4, 0, 0,  Math.PI / 2);
+  addPanel(9.0, 3.8, 0xd0e2f2,  0, 1.5,  7.4, 0, Math.PI);
+  addPanel(9.0, 3.6, 0x989690,  0, 1.4, -7.4, 0, 0);
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
+  pmrem.dispose();
+
+  return {
+    texture: rt.texture,
+    dispose() {
+      rt.dispose();
+    },
+  };
+}

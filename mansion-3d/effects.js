@@ -1,13 +1,28 @@
 /* ==========================================================================
    Atmosphere & Material FX:
-   - Subsurface Scattering (lampshades, wax candles, sheer curtains, leaves, canvas)
+   - Thin-surface materials (lampshades, wax candles, sheer curtains, leaves, canvas)
    - Volumetric Light Shafts & Lamp Cones (procedural noise + Fresnel fade)
    - Dust Mote & Garden Firefly/Pollen Particle Systems
    - Baked Corner Vertex AO helper (for Low tier & grounded corners)
    ========================================================================== */
 import * as THREE from "../vendor/three/build/three.module.js";
 
+// Light that shows through a thin surface; the shader term lives in realism.js
+const SSS = {
+  lampshade: { color: 0xffb45c, strength: 0.9 },
+  wax: { color: 0xff9c3e, strength: 0.7 },
+  curtain: { color: 0xfff1d6, strength: 1.4 },
+  canvas: { color: 0xffdfa8, strength: 0.9 },
+  leaf: { color: 0x9fe04a, strength: 1.3 },
+};
+
 export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
+  const mat = buildThinMaterial(kind, highTier, texTriplet);
+  mat.userData.sss = SSS[kind] || SSS.leaf;
+  return mat;
+}
+
+function buildThinMaterial(kind, highTier = true, texTriplet = null) {
   const baseMaps = texTriplet
     ? { map: texTriplet.map, normalMap: texTriplet.normalMap, roughnessMap: texTriplet.roughnessMap }
     : {};
@@ -19,10 +34,6 @@ export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
         color: 0xf7e7cf,
         roughness: 0.72,
         metalness: 0.0,
-        transmission: 0.42,
-        thickness: 0.55,
-        attenuationColor: new THREE.Color(0xffb45c),
-        attenuationDistance: 0.85,
         sheen: 0.35,
         sheenColor: new THREE.Color(0xffe0b2),
         emissive: new THREE.Color(0xffb664),
@@ -46,10 +57,6 @@ export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
         color: 0xf5ead5,
         roughness: 0.38,
         metalness: 0.0,
-        transmission: 0.48,
-        thickness: 0.85,
-        attenuationColor: new THREE.Color(0xff9c3e),
-        attenuationDistance: 0.55,
         emissive: new THREE.Color(0xff9f40),
         emissiveIntensity: 0.35,
       });
@@ -69,10 +76,6 @@ export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
         color: 0xf3ece0,
         roughness: 0.88,
         metalness: 0.0,
-        transmission: 0.55,
-        thickness: 0.14,
-        attenuationColor: new THREE.Color(0xfff1d6),
-        attenuationDistance: 1.2,
         sheen: 0.45,
         transparent: true,
         opacity: 0.78,
@@ -97,10 +100,6 @@ export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
         ...baseMaps,
         color: 0xf2e8d6,
         roughness: 0.84,
-        transmission: 0.46,
-        thickness: 0.3,
-        attenuationColor: new THREE.Color(0xffdfa8),
-        attenuationDistance: 1.0,
         emissive: new THREE.Color(0xd9b37c),
         emissiveIntensity: 0.32,
         side: THREE.DoubleSide,
@@ -122,10 +121,6 @@ export function createSSSMaterial(kind, highTier = true, texTriplet = null) {
       color: 0x3b6e3c,
       roughness: 0.46,
       metalness: 0.0,
-      transmission: 0.28,
-      thickness: 0.35,
-      attenuationColor: new THREE.Color(0x7fd64a),
-      attenuationDistance: 0.65,
       sheen: 0.3,
       sheenColor: new THREE.Color(0x88c968),
       emissive: new THREE.Color(0x2d5821),
@@ -291,7 +286,7 @@ export function createParticleSystem({ mode = "dust", bounds = [5, 3, 5], count 
     seeds[i * 3 + 1] = 0.35 + Math.random() * 0.85;
     seeds[i * 3 + 2] = Math.random();
 
-    sizes[i] = mode === "garden" ? (10 + Math.random() * 14) : (6 + Math.random() * 9);
+    sizes[i] = mode === "garden" ? (5.5 + Math.random() * 6.5) : (2.2 + Math.random() * 2.6);
   }
 
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -303,9 +298,10 @@ export function createParticleSystem({ mode = "dust", bounds = [5, 3, 5], count 
       uTime: { value: 0 },
       uSpeed: { value: reducedMotion ? 0 : 1 },
       uDpr: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
+      uMaxPx: { value: mode === "garden" ? 11.0 : 5.5 },
       uColor: { value: new THREE.Color(mode === "garden" ? 0xd8f582 : 0xffe8c2) },
-      uOpacity: { value: mode === "garden" ? 0.82 : 0.42 },
-      uPulse: { value: mode === "garden" ? 1.0 : 0.15 },
+      uOpacity: { value: mode === "garden" ? 0.52 : 0.14 },
+      uPulse: { value: mode === "garden" ? 1.0 : 0.08 },
     },
     vertexShader: `
       attribute vec3 aSeed;
@@ -313,6 +309,7 @@ export function createParticleSystem({ mode = "dust", bounds = [5, 3, 5], count 
       uniform float uTime;
       uniform float uSpeed;
       uniform float uDpr;
+      uniform float uMaxPx;
       uniform float uPulse;
       varying float vAlpha;
 
@@ -325,7 +322,7 @@ export function createParticleSystem({ mode = "dust", bounds = [5, 3, 5], count 
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(aSize * uDpr * (3.2 / max(-mv.z, 0.8)), 1.5, 22.0);
+        gl_PointSize = clamp(aSize * uDpr * (2.6 / max(-mv.z, 0.9)), 1.0, uMaxPx);
 
         float twinkle = mix(1.0, 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 2.1 + aSeed.z * 6.28)), uPulse);
         vAlpha = twinkle;
@@ -339,7 +336,7 @@ export function createParticleSystem({ mode = "dust", bounds = [5, 3, 5], count 
         vec2 c = gl_PointCoord - vec2(0.5);
         float d = length(c);
         if (d > 0.5) discard;
-        float soft = pow(1.0 - d * 2.0, 2.0);
+        float soft = pow(1.0 - d * 2.0, 2.6);
         float a = soft * vAlpha * uOpacity;
         gl_FragColor = vec4(uColor * a, a);
       }

@@ -1107,5 +1107,5 @@ void main() {
     };
   }
 
-  window.PortfolioCortex = { mount };
+  window.PortfolioCortex = { mount, cloud: getSharedModel };
 })();

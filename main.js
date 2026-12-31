@@ -247,7 +247,13 @@
     }, 920));
 
     // Step 3 (1620ms -> 2080ms): reveal the real page underneath (< 2.5s total)
-    introTimers.push(window.setTimeout(() => finishIntro(false), 1620));
+    // Hold the intro until the 3D house has drawn its first frame, 6s at most. Any input still skips.
+    introTimers.push(window.setTimeout(() => {
+      const ready = root.dataset.mansion === "3d" && window.Mansion3D && window.Mansion3D.ready;
+      if (!ready) { finishIntro(false); return; }
+      introTimers.push(window.setTimeout(() => finishIntro(false), 4400));
+      Promise.resolve(ready).then(() => finishIntro(false), () => finishIntro(false));
+    }, 1620));
   } else {
     root.classList.remove("has-intro");
     runHeroEntrance();
@@ -445,13 +451,36 @@
   // =========================================================================
   // 7b. Garage BMW video (plays only while on screen & tab visible; never under reduced motion)
   // =========================================================================
+  // iPhones only play video a server can send in pieces, and Cloudflare Pages sends whole files.
+  // So the clip is fetched once and played from memory, here and on the 3D garage TV.
+  const videoUrls = new Map();
+  window.portfolioVideo = (src) => {
+    if (!videoUrls.has(src)) {
+      videoUrls.set(src, fetch(src)
+        .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
+        .then((b) => URL.createObjectURL(b))
+        .catch(() => { videoUrls.delete(src); return src; }));
+    }
+    return videoUrls.get(src);
+  };
+
   const garageVideo = document.querySelector(".garage-video");
   let garageVideoVisible = false;
+  let garageVideoReady = false;
 
   function syncGarageVideo() {
     if (!garageVideo) return;
     if (mediaReduced.matches || document.hidden || !garageVideoVisible) {
       if (!garageVideo.paused) garageVideo.pause();
+      return;
+    }
+    if (!garageVideoReady) {
+      window.portfolioVideo(garageVideo.getAttribute("src")).then((src) => {
+        if (garageVideoReady) return;
+        garageVideoReady = true;
+        garageVideo.src = src;
+        syncGarageVideo();
+      });
       return;
     }
     const p = garageVideo.play();
